@@ -6,4 +6,4 @@ unsigned long long power2exp(unsigned long long number) {
     represents the floor power of 2 (2^k<= n), subtracting this count from 64 directly yields the ceiling exponent
     (k+1) such that (2^x >= number) in a single CPU clock cycle.*/
     return 64 - zeros;
-}
+} //when used for the buddy allocator it returns the minimum order needed to store "number" pages (2^order)

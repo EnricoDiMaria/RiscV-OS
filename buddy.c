@@ -10,6 +10,13 @@ extern uint8_t __free_ram__[];
 #define BUDDY_BITMAP_BYTES ((2 * BUDDY_PAGE_COUNT + 7) / 8) //it calculates total nodes count, round up that number and expresses it in bytes (/8)
 
 static uint8_t buddy_bitmap[BUDDY_BITMAP_BYTES];//buddy map is placed in the .bss section, before __free_ram__ (static allocation of the bitmap)
+static uint8_t allocated[BUDDY_PAGE_COUNT]; //one byte per page, placed in .bss before __free_ram__; stores (order + 1) at the first page of each allocated block (0 elsewhere) to validate free calls
+
+static paddr_t ram_base;
+static paddr_t ram_end;
+static paddr_t buddy_start;
+static size_t free_pages;
+static int initialized = 0;
 
 
 struct free_block { //it is saved in the start of each free block and will get overwritten when the block is used (no memory is wasted for headers)
@@ -22,7 +29,8 @@ static struct free_block *free_list[BUDDY_MAX_ORDER + 1];// to quickly find a fr
 #define PAGE_INDEX(x) (((paddr_t)(x) - (paddr_t)__ram_start__) / PAGE_SIZE)
 #define INDEX(x) ((x)/8)
 #define BIT(x) ((x)%8)
-#define BUDDY(x) ((x)^1)
+#define BUDDY(x) ((x)^1u)
+#define NODE(paddr, order) ((BUDDY_PAGE_COUNT >> (order)) + (PAGE_INDEX(paddr) >> (order)))
 
 static void bitmap_set(uint64_t n){ //a block set to 1 is usable
     int index = INDEX(n);
@@ -39,38 +47,7 @@ static void bitmap_clear(uint64_t n) {
 static uint8_t bitmap_get(uint64_t n) {
     int index = INDEX(n);
     int offset = BIT(n);
-    return (buddy_bitmap[index] >> offset) & 1;
-}
-
-void buddy_init(void) {
-    //memset(buddy_bitmap, 0, sizeof(buddy_bitmap)); //it could be safer to explicitly set these sections to zero, but it is actually already done by the inizilization to 0 of the .bss section
-    //memset(free_list, 0, sizeof(free_list));
-
-    paddr_t ram_end = (paddr_t)__ram_end__;
-    paddr_t current = (paddr_t)__free_ram__;
-
-    while (current < ram_end) { //partition the whole free physical RAM into the largest possible aligned blocks
-        size_t remaining_pages = (ram_end - current) / PAGE_SIZE;
-
-        unsigned order = BUDDY_MAX_ORDER;
-
-        while (order > 0) { //greedily find the largest order that fits and satisfies natural buddy alignment
-            size_t block_pages = 1ULL << order;
-
-            //a block of 2^order pages must fit in the remaining space and its starting page index must be a multiple of 2^order
-            if (block_pages <= remaining_pages && (PAGE_INDEX(current) & (block_pages - 1)) == 0)
-                break;
-            order--;
-        }
-
-        free_list_add(current, order); //register the block in the corresponding order's free list
-
-        current += (1ULL << order) * PAGE_SIZE; //advance cursor past the newly added block
-    }
-}
-
-static size_t node_index(paddr_t paddr, unsigned order) { //to find the index of the node corresponding to a certain address of memory (given the order)
-    return (BUDDY_PAGE_COUNT >> order) + (PAGE_INDEX(paddr) >> order); //(start of the corresponding level) + (number of blocks before the one searched for: in every order block there are 2^order pages)
+    return (buddy_bitmap[index] >> offset) & 1u;
 }
 
 static void free_list_add(paddr_t paddr, unsigned order) { //insert a free block in the list of its order (insertion at the beginnning)
@@ -84,9 +61,52 @@ static void free_list_add(paddr_t paddr, unsigned order) { //insert a free block
 
     free_list[order] = block;
 
-    bitmap_set(node_index(paddr, order));
+    bitmap_set(NODE(paddr, order));
 }
 
+void buddy_init(void) {
+    paddr_t base = (paddr_t)__ram_start__;
+    paddr_t end = (paddr_t)__ram_end__;
+    paddr_t first_free = (paddr_t)__free_ram__;
+
+    if (initialized || base == 0 || end < base ||
+        end - base != BUDDY_PAGE_COUNT * PAGE_SIZE ||
+        (base & (PAGE_SIZE - 1)) ||
+        (first_free & (PAGE_SIZE - 1)) ||
+        first_free < base || first_free > end) {
+        PANIC("invalid buddy initialization");
+        return;
+    }
+
+    ram_base = base;
+    ram_end = end;
+    buddy_start = first_free; //start of memory handled by the buddy allocator (to know that before this variable the values should not be touched because they belong to the kernel and not the allocator)
+    memset(buddy_bitmap, 0, sizeof buddy_bitmap);
+    memset(free_list, 0, sizeof free_list);
+    memset(allocated, 0, sizeof allocated); //it should not be necessary as they are already set to zero when the .bss section is set to zero at the boot of the kernel, but it is safer
+    free_pages = (end - first_free) / PAGE_SIZE;
+
+
+    for (paddr_t p = first_free; p < end;) { //partition the whole free physical RAM into the largest possible aligned blocks
+        size_t remaining = (end - p) / PAGE_SIZE;
+
+        unsigned order = BUDDY_MAX_ORDER;
+
+        while (order > 0) { //greedily find the largest order that fits and satisfies natural buddy alignment
+            size_t block_pages = 1ULL << order;
+
+            //a block of 2^order pages must fit in the remaining space and its starting page index must be a multiple of 2^order
+            if (block_pages <= remaining && (PAGE_INDEX(p) & (block_pages - 1)) == 0)
+                break;
+            order--;
+        }
+
+        free_list_add(p, order); //register the block in the corresponding order's free list
+
+        p += (1ULL << order) * PAGE_SIZE; //advance cursor past the newly added block
+    }
+    initialized=1;
+}
 
 paddr_t buddy_alloc_pages(uint64_t order){  //allocates a number of pages equal to 2^order
 

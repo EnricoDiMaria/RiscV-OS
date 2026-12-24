@@ -14,6 +14,9 @@ extern uint8_t __free_ram__[];
 
 extern PAGE_SIZE; //to make it possible for virtual to read this variable but not other things from buddy
 paddr_t alloc_pages(uint64_t n);
+int free_pages(paddr_t paddr, uint64_t n);
 void allocator_init(void);
+
+//cache alloc and kmalloc
 
 #endif

@@ -164,9 +164,20 @@ So, the first thing to implement is the bitmap for the buddy allocator that need
 
 [Theory on this section: https://youtu.be/DRAHRJEAEso?si=KldMKqTv0GuIFF2H]
 
+### Buddy Allocator Implementation Details
+To map each block `(paddr, order)` to a bit in `buddy_bitmap`, the bitmap is treated as a 1-indexed binary tree (leaving bit `0` unused so that the root starts at index `1`). This allows finding a block's buddy in O(1) using `x ^ 1`. The index of a node is computed with:
+`(BUDDY_PAGE_COUNT >> order) + (PAGE_INDEX(paddr) >> order)`
+where the first term gives the starting index of that level in the tree, and the second term divides the page index by 2^order (using a right shift) to get the block's offset within that level.
+
+Because `buddy_bitmap` only uses 1 bit per node (`1` = free/usable, `0` = allocated, split, or reserved), a `0` alone is not enough to validate `free` calls. To prevent freeing with the wrong order, freeing an internal page address, or double-freeing, I added a static control array `allocated[32768]` (1 byte per page, placed in `.bss` before `__free_ram__`, costing 32 KiB). At the first page of an allocated block it stores `order + 1` (so order `0` can be distinguished from `0`, meaning "no allocation starts here"), while all other entries stay `0`.
+
+In `buddy_init`, before touching any memory, the function checks that the linker bounds are valid, page-aligned, and match the expected RAM size, and ensures `buddy_init` is not called twice (otherwise triggering `PANIC`). It saves `ram_base`, `ram_end`, and `managed_start` (the start of free RAM after the kernel and `.bss`), resets the metadata arrays with `memset`, and then partitions the free RAM from `managed_start` to `ram_end` into the largest possible aligned blocks. For each address `p`, a block of `2^order` pages is valid only if it fits in the remaining space and its page index is a multiple of `2^order` (`(page_index(p) & (pages - 1)) == 0`). That alignment condition guarantees the page is actually the natural start of a node in the binary tree and doesn't overlap with reserved kernel pages. Each valid block is pushed onto `free_list[order]` (storing `prev`/`next` pointers inside the free block itself) and marked as `1` in `buddy_bitmap`, while blocks touching reserved memory remain `0`.
+
+> **Example (`buddy_init` partitioning):** `buddy_init` does not allocate memory for any program; it just organizes free RAM into the largest valid power-of-2 "boxes" on the `free_list[order]` shelves. With 16 pages (`0..15`) where `0..2` are reserved for the kernel, page `3` stays alone as an order-0 block because its natural buddy (`2`) is reserved and `[3, 4]` crosses different branches of the tree. So `buddy_init` adds `[3]` to `free_list[0]`, `[4..7]` to `free_list[2]`, and `[8..15]` to `free_list[3]`, while `allocated[]` remains all `0` until `buddy_alloc_pages` hands out a block.
+
+*(For the small-size APIs built on top of the buddy allocator: `kmem_cache_alloc(c)` / `kmem_cache_free(c, p)` will allocate/free single fixed-size objects from a specific cache, while `kmalloc(n)` / `kfree(p)` will act as the generic kernel allocator backed by predefined size-class caches from 16 to 2048 bytes, returning `NULL` on failure.)*
+
 > I'm starting to implement a simple `math` library, because with the buddy allocator I needed to perform some math operations and I think it could be useful to start implementing my own library that could come in handy in the future.
-
-
 
 
 ---
