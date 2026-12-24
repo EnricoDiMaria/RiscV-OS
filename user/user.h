@@ -1,7 +1,7 @@
 #ifndef user_h
 #define user_h
 
-#include "common.h"
+#include "lib/common.h"
 
 extern char __U_stack_top[];
 extern void start(void);

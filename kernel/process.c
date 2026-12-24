@@ -1,6 +1,7 @@
-#include "process.h"
-#include "UART.h"
-#include "plic.h"
+#include "kernel/process.h"
+#include "drivers/UART.h"
+#include "drivers/plic.h"
+#include "mm/allocator.h"
 
 extern void switch_context(uint64_t *prev_sp, uint64_t *next_sp);
 extern void switch_page_table(uint64_t satp_value, uint64_t sscratch_value);

@@ -1,5 +1,5 @@
-#include "plic.h"
-#include "UART.h"
+#include "drivers/plic.h"
+#include "drivers/UART.h"
 
 #define PLIC_PRIORITY ((volatile uint32_t *)(PLIC_BASE + 0x0000)) //to define the priority of a certain interrupt
 #define PLIC_ENABLE   ((volatile uint32_t *)(PLIC_BASE + 0x2080)) //to enable certain interrupt or not in M-mode

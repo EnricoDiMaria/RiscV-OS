@@ -9,6 +9,59 @@ A Makefile is provided to compile and run the OS with a single line in the termi
 * To inspect registers, use the `info registers` command: from this section it can be easily seen that the PC is correctly set to a value that is the offset from the RAM start address (`0x80000000`) plus the `kernel_main` function address (at the point of execution).
 * This can be easily verified by disassembling the executable with: `riscv64-elf-objdump -d kernel.elf | less`.
 
+
+## RISC-V Toolchain
+
+The project targets `rv64gc_zbb` / `lp64d` and compiles its own code with
+`-mcmodel=medany` because the kernel is linked in QEMU RAM at `0x80000000`.
+The toolchain must support the RISC-V Zbb extension: `__builtin_clzll()` is
+compiled to the hardware `clz` instruction. Both `make run` and `make debug`
+start QEMU with `-cpu rv64,zbb=true`; a real CPU used to run this kernel must
+also implement Zbb.
+
+The Makefile uses `CROSS_COMPILE` to select the cross-compiler and binutils.
+For the Arch Linux toolchain used here, set it to `riscv64-elf-` (including
+the trailing hyphen); other toolchains may use a different prefix. The kernel
+links `libgcc` (`-lgcc`) for compiler runtime helpers that may be needed. No
+separate GCC build is needed just to enable Zbb or to avoid the `__clzdi2`
+helper for `__builtin_clzll()`.
+
+Build and run:
+
+```bash
+make clean
+make run
+```
+
+Run the host-side tests with `make test`.
+
+To select a different cross-toolchain, override `CROSS_COMPILE` (including
+the trailing hyphen), for example:
+
+```bash
+make run CROSS_COMPILE=riscv64-unknown-elf-
+```
+
+The ISA, ABI, code model, and QEMU CPU can be overridden through
+`RISCV_ARCH`, `RISCV_ABI`, `RISCV_CODE_MODEL`, and `QEMU_CPU` respectively.
+
+## Project Structure
+
+```text
+arch/riscv/  RISC-V boot, trap, and context-switching assembly
+drivers/     UART and PLIC drivers and headers
+kernel/      Kernel, process, and kernel utility code and headers
+lib/         Shared C utilities and math helpers and headers
+mm/          Physical and virtual memory management and headers
+user/        User-space shell and system-call wrappers and headers
+linker/      Kernel, user, and memory-map linker scripts
+tests/       Host-side tests for hardware-independent helpers
+```
+
+Build and run the OS as before with `make` and `make run`. Run the host-side
+unit tests with `make test`; these tests do not require the RISC-V toolchain or
+QEMU.
+
 ## How to Debug
 QEMU launched in debug mode (command `make debug`, provided in the Makefile) starts a GDB server and stops at the first instruction, waiting for input from the debugger. To connect to the debugger, QEMU will open a port on the network: we will connect to that with another terminal (in the same folder) with this command: `riscv64-elf-gdb kernel.elf`. To connect to the QEMU port we will use `target remote localhost:1234`.
 

@@ -1,7 +1,7 @@
 OUTPUT_ARCH( "riscv" )
 ENTRY(__start__) /*first line of assembly code executed */
 
-INCLUDE memory_map.ld
+INCLUDE linker/memory_map.ld
 
 SECTIONS {
     . = 0x80000000; /*location counter: everything from this point on will be put after this address*/

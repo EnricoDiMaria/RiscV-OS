@@ -1,9 +1,9 @@
-#include "kernel.h"
-#include "kfunctions.h"
-#include "common.h"
-#include "plic.h"
-#include "UART.h"
-#include "process.h"
+#include "kernel/kernel.h"
+#include "kernel/kfunctions.h"
+#include "lib/common.h"
+#include "drivers/plic.h"
+#include "drivers/UART.h"
+#include "kernel/process.h"
 
 /*temporary test payload: will become real user processes*/
 /* struct process *proc_a, *proc_b;

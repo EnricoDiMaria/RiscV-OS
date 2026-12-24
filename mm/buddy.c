@@ -1,5 +1,6 @@
-#include "buddy.h"
-#include "common.h"
+#include "mm/buddy.h"
+#include "lib/common.h"
+#include "kernel/kernel.h"
 
 extern uint8_t __ram_start__[]; 
 extern uint8_t __ram_end__[];

@@ -1,7 +1,7 @@
 #ifndef kernel_h
 #define kernel_h
 
-#include "kfunctions.h"
+#include "kernel/kfunctions.h"
 
 //PANIC is defined as a macro and not a function because with a function __FILE__ and __LINE__ would be the ones 
 //of the file where the function is defined, while a macro is replaced by the compiler where is called

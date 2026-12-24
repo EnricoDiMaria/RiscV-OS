@@ -1,4 +1,4 @@
-#include "user.h"
+#include "user/user.h"
 
 void main(void) {
     printf("----- SHELL -----\n");

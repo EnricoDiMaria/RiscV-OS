@@ -1,4 +1,4 @@
-#include "virtual.h"
+#include "mm/virtual.h"
 
 void map_page(uint64_t *table2, uint64_t vaddr, paddr_t paddr, uint64_t flags) { //given the page table, this function creates a correlation between the virtual and physical address to be used later
     if (!is_aligned(vaddr, PAGE_SIZE))

@@ -1,9 +1,9 @@
 #ifndef process_h
 #define process_h
 
-#include "common.h"
-#include "kernel.h"
-#include "virtual.h"
+#include "lib/common.h"
+#include "kernel/kernel.h"
+#include "mm/virtual.h"
 
 #define PROCS_MAX 8       // Maximum number of processes
 

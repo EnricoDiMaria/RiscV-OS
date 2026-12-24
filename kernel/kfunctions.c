@@ -1,6 +1,6 @@
-#include "kfunctions.h"
-#include "UART.h"
-#include "kernel.h"
+#include "kernel/kfunctions.h"
+#include "drivers/UART.h"
+#include "kernel/kernel.h"
 
 #define BUFFER_SIZE 256
 

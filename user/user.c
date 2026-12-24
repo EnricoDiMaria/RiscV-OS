@@ -1,4 +1,4 @@
-#include "user.h"
+#include "user/user.h"
 
 void printc(char ch) { 
     syscall(SYS_PRINTC, ch, 0, 0);

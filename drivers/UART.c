@@ -1,4 +1,4 @@
-#include "UART.h"
+#include "drivers/UART.h"
 
 void UART_init() {
     UART->IER = 0x01; //to enable receiver data interrupt (transmitting will be enabled each time when needed)

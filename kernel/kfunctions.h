@@ -1,7 +1,7 @@
 #ifndef kfunctions_h
 #define kfunctions_h
 
-#include "common.h"
+#include "lib/common.h"
 
 #define USER_BASE 0x1000000UL
 

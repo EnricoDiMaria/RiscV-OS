@@ -1,7 +1,7 @@
 #ifndef uart_h
 #define uart_h
 
-#include "common.h"
+#include "lib/common.h"
 
 #define UART0_BASE 0x10000000L
 

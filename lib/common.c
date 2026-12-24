@@ -1,4 +1,4 @@
-#include "common.h"
+#include "lib/common.h"
 
 
 void *memset(void *target, char c, size_t n) {
