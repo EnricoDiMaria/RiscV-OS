@@ -37,7 +37,7 @@ static void bitmap_set(uint64_t n){ //a block set to 1 is usable
     int index = INDEX(n);
     int offset = BIT(n);
     buddy_bitmap[index] |= 1<<offset;
-} 
+}
 
 static void bitmap_clear(uint64_t n) {
     int index = INDEX(n);
@@ -120,7 +120,24 @@ void buddy_init(void) {
     initialized=1;
 }
 
-paddr_t buddy_alloc_pages(uint64_t order){  //allocates a number of pages equal to 2^order
+paddr_t buddy_alloc_pages(uint64_t requested){  //allocates a number of pages equal to 2^order
+    if (!initialized || requested > BUDDY_MAX_ORDER) return 0;
+    
+    unsigned order = (unsigned)requested;
+    unsigned found = order;
+    while(found <= BUDDY_MAX_ORDER && !free_list[found]) found++; //if a page for the requested order is available good, if not the next (bigger) available one is used
+    if (found > BUDDY_MAX_ORDER) return 0;
 
+    paddr_t p = (paddr_t)free_list[found];
+    free_list_remove(p, found);
+    
+    while (found > order) { //if the block found is bigger then the one requested then it is splitted in half each time: the left side is kept, the right side is put in the free list
+        found--;
+        paddr_t right = p + (1ULL << found) * PAGE_SIZE;
+        free_list_add(right, found);
+    }
 
+    allocated[PAGE_INDEX(p)] = (uint8_t)(order+1);
+    free_pages -= 1ULL << order;
+    return p;
 }
