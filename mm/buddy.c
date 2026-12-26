@@ -28,9 +28,12 @@ struct free_block { //it is saved in the start of each free block and will get o
 static struct free_block *free_list[BUDDY_MAX_ORDER + 1];// to quickly find a free block of a certain dimension (per order). E.g. free_list[1] points to the first free block with that size
 
 #define PAGE_INDEX(x) (((paddr_t)(x) - (paddr_t)__ram_start__) / PAGE_SIZE)
+#define PAGE_ADDR(idx) (ram_base + ((size_t)(idx) * PAGE_SIZE))
 #define INDEX(x) ((x)/8)
 #define BIT(x) ((x)%8)
-#define BUDDY(x) ((x)^1u)
+#define BUDDY(x) ((x)^1u) //index in bitmap
+#define BUDDY_PAGE_INDEX(p, order) (PAGE_INDEX(p) ^ (1ULL << (order))) //number of the first page
+#define BUDDY_ADDR(p, order) (PAGE_ADDR(BUDDY_PAGE_INDEX(p, order))) //address
 #define NODE(paddr, order) ((BUDDY_PAGE_COUNT >> (order)) + (PAGE_INDEX(paddr) >> (order)))
 
 static void bitmap_set(uint64_t n){ //a block set to 1 is usable
@@ -73,7 +76,7 @@ static void free_list_remove(paddr_t p, unsigned order) { //simple removal of an
     
     if (b->next) b->next->prev = b->prev;
     
-    bitmap_clear(node_index(p, order)); //the block is now allocated so it have to be set to used in the bitmap
+    bitmap_clear(NODE(p, order)); //the block is now allocated so it have to be set to used in the bitmap
 }
 
 void buddy_init(void) {
@@ -140,4 +143,104 @@ paddr_t buddy_alloc_pages(uint64_t requested){  //allocates a number of pages eq
     allocated[PAGE_INDEX(p)] = (uint8_t)(order+1);
     free_pages -= 1ULL << order;
     return p;
+}
+
+int buddy_is_allocated(paddr_t p, unsigned order) {
+    if (!initialized || order > BUDDY_MAX_ORDER ||
+        p < buddy_start || p >= ram_end ||
+        ((p - ram_base) & (PAGE_SIZE - 1))) return 0;
+
+    size_t index = PAGE_INDEX(p);
+    size_t pages = 1ULL << order;
+    return (index & (pages - 1)) == 0 && //p is the start of the block
+           pages <= (ram_end - p) / PAGE_SIZE && // the block does not exceed the end of the ram
+           allocated[index] == order + 1;
+}
+
+int buddy_free_pages(paddr_t p, uint64_t requested) {
+    if (requested > BUDDY_MAX_ORDER) return 0;
+    
+    unsigned order = (unsigned)requested;
+    
+    if (!buddy_is_allocated(p, order)) return 0;
+    
+    allocated[PAGE_INDEX(p)] = 0;
+    free_pages += 1ULL << order;
+    
+    while (order < BUDDY_MAX_ORDER) {
+        if (!bitmap_get(BUDDY(NODE(p, order)))) break;        
+        paddr_t other = BUDDY_ADDR(p, order);
+        free_list_remove(other, order); //the buddy is removed because it will now join p to form a bigger block
+        if (other < p) p = other; //the block always starts from the lower address (in case p is the right buddy)
+        order++;
+    }
+    free_list_add(p, order);
+    return 1;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+//test
+void buddy_test_coalescing(void) {
+    printf("=== Buddy Coalescing Test ===\n");
+    size_t initial_free = free_pages;
+
+    /* 1. Allocate two single pages (order 0) */
+    paddr_t a = buddy_alloc_pages(0);
+    paddr_t b = buddy_alloc_pages(0);
+    printf("Alloc: a=0x%x, b=0x%x | free_pages=%d (expected %d)\n",
+           a, b, free_pages, initial_free - 2);
+
+    if (a == 0 || b == 0) {
+        printf("FAIL: allocation returned 0\n");
+        return;
+    }
+
+    if (b != BUDDY_ADDR(a, 0)) {
+        printf("NOTE: a and b are not buddies (check split order)\n");
+    }
+
+    /* 2. Free 'b' (right) then 'a' (left): they should coalesce back up */
+    printf("Freeing b (0x%x)...\n", b);
+    buddy_free_pages(b, 0);
+    printf("After free(b): free_list[0]=0x%x, free_pages=%d\n",
+           (paddr_t)free_list[0], free_pages);
+
+    printf("Freeing a (0x%x)...\n", a);
+    buddy_free_pages(a, 0);
+    printf("After free(a): free_pages=%d (expected %d)\n",
+           free_pages, initial_free);
+
+    for (unsigned o = 0; o <= 4; o++) {
+        printf("  free_list[%d] = 0x%x\n", o, (paddr_t)free_list[o]);
+    }
+
+    if (free_pages == initial_free &&
+        free_list[0] == NULL && free_list[1] == NULL &&
+        free_list[2] == NULL && free_list[3] == NULL) {
+        printf("PASS: full coalescing back to order 4!\n");
+    } else {
+        printf("FAIL: blocks did not fully coalesce.\n");
+    }
+
+    /* 3. Safety checks: double-free, wrong order, inner address */
+    int r1 = buddy_free_pages(a, 0);
+    paddr_t c = buddy_alloc_pages(2);
+    int r2 = buddy_free_pages(c, 1);
+    int r3 = buddy_free_pages(c + PAGE_SIZE, 2);
+    buddy_free_pages(c, 2);
+
+    printf("Invalid frees rejected (all should be 0): double=%d, wrong_order=%d, inner_addr=%d\n",
+           r1, r2, r3);
+    printf("Final free_pages=%d (expected %d)\n", free_pages, initial_free);
 }

@@ -9,4 +9,5 @@ paddr_t alloc_pages(uint64_t n){
 
 void allocator_init(void) {
     buddy_init();
+    //buddy_test_coalescing();
 }

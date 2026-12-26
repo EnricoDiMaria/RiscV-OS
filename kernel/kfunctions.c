@@ -2,7 +2,7 @@
 #include "drivers/UART.h"
 #include "kernel/kernel.h"
 
-#define BUFFER_SIZE 256
+#define BUFFER_SIZE 1024
 
 static volatile uint8_t buffer[BUFFER_SIZE]; //a volatile variable could change at any time and no action has to be taken
 static volatile uint8_t head = 0; //because it's uint8_t when the value is 255 the next one will automatically be 0, so no need to implements the module operation
@@ -21,9 +21,13 @@ int buffer_is_full() {
 }
 
 void buffer_add(char c) {
-    if (buffer_is_full()) return;
+    while (buffer_is_full()) {
+        while (!UART_wReady());
+        UART->THR_RBR = buffer_next();
+    }
     buffer[head++] = c;
 }
+
 
 uint8_t buffer_next(){
     if (buffer_is_empty()) return 0;

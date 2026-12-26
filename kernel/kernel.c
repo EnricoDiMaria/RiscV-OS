@@ -32,6 +32,7 @@ extern char _binary_shell_bin_start[], _binary_shell_bin_size[];
 void kernel_main(void) {
     memset(__bss_start__, (char) 0, (size_t) (__bss_end__ - __bss_start__));
     allocator_init();
+
     PLIC_enable_interrupts_modules();
 
     printf("Hello World! RISC-V kernel in development...\n");
@@ -58,12 +59,13 @@ void kernel_main(void) {
     reaper();
     PANIC("switched to idle process"); */
     
+    
     for (;;) {
     create_process(_binary_shell_bin_start, (size_t) _binary_shell_bin_size);
     yield();      // run userland; idle resumes HERE when nothing is runnable
     reaper();     // current == idle → reclaim every EXITED slot, safely
     }
-
+    
     
     for (;;); //infinite loop
 
