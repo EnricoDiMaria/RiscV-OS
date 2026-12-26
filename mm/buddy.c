@@ -65,6 +65,17 @@ static void free_list_add(paddr_t paddr, unsigned order) { //insert a free block
     bitmap_set(NODE(paddr, order));
 }
 
+static void free_list_remove(paddr_t p, unsigned order) { //simple removal of an element in a double linked list
+    struct free_block *b = (struct free_block *)p;
+    
+    if (b->prev) b->prev->next = b->next;
+    else free_list[order] = b->next;
+    
+    if (b->next) b->next->prev = b->prev;
+    
+    bitmap_clear(node_index(p, order)); //the block is now allocated so it have to be set to used in the bitmap
+}
+
 void buddy_init(void) {
     paddr_t base = (paddr_t)__ram_start__;
     paddr_t end = (paddr_t)__ram_end__;
