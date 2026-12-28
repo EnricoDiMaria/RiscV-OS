@@ -29,4 +29,5 @@ int free_pages_n(paddr_t p, uint64_t n) {
 void allocator_init(void) {
     buddy_init();
     //buddy_test_coalescing();
+    slab_init();
 }
